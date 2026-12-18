@@ -65,9 +65,27 @@ Revision pass (wording actually changed):
   that sharpens the absurdity without slowing delivery.
 - Final check aloud: one breath, one sentence, no preamble, and the
   laugh sits on "valuable input" at the very end.
+
+Second revision pass (checker strengthened, line deliberately unchanged):
+- Re-read the final line against the gate once more: 88 characters,
+  15 words, one sentence. The wording still earns its keep -- cutting
+  any word would flatten either the scene ("wrong meeting") or the
+  ratification twist ("thanked me for my valuable input"), and adding
+  one would only delay the punchline, so the line itself stays exactly
+  as written.
+- What was weak was the guard around it: the old self-check counted
+  sentence terminators but would have waved through abbreviations
+  ("Dr.", "e.g.") whose periods break the one-sentence read, all-caps
+  initialisms that read as shouting to a boss, double spaces, and
+  leading/trailing whitespace that could shift the character count.
+- The checker now rejects those cases, counts words with a token
+  pattern instead of a bare split (so stray punctuation cannot hide
+  or invent a word), and requires exactly one terminal punctuation
+  mark, at the very end. The unchanged line passes all of it.
 """
 
 import os
+import re
 import sys
 
 LINE = (
@@ -76,19 +94,53 @@ LINE = (
 )
 
 
+# Abbreviations whose periods would break the one-sentence read (a gate
+# or a human could parse "Dr." or "e.g." as a sentence boundary), plus
+# dotted initialisms like "U.S.A.".
+_ABBREVIATION = re.compile(
+    r"\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|approx|dept|fig)\."
+    r"|\b(?:[A-Za-z]\.){2,}"
+    r"|\b(?:e\.g|i\.e)\b",
+    re.IGNORECASE,
+)
+# All-caps runs of 2+ letters read as initialisms/shouting, not as a
+# sentence an employee says to their boss. Single "I" is fine.
+_INITIALISM = re.compile(r"\b[A-Z]{2,}\b")
+# A word token: letters, optionally with an internal apostrophe
+# ("we'd"). Counting these is more robust than split(), where stray
+# punctuation could hide a word or invent an extra token.
+_WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
+
+
 def self_check(line: str) -> None:
     if not 1 <= len(line) <= 150:
         raise ValueError(f"line must be 1-150 characters, got {len(line)}")
     if not line.strip():
         raise ValueError("line must not be only whitespace")
-    if "\n" in line or "\r" in line:
-        raise ValueError("line must be a single line")
-    words = line.split()
+    if line != line.strip():
+        raise ValueError("line must not have leading/trailing whitespace")
+    if "\n" in line or "\r" in line or "\t" in line:
+        raise ValueError("line must be a single line without tabs")
+    if "  " in line:
+        raise ValueError("line must not contain double spaces")
+    if _ABBREVIATION.search(line):
+        raise ValueError("line must not contain abbreviations")
+    if _INITIALISM.search(line):
+        raise ValueError("line must not contain all-caps initialisms")
+    words = _WORD.findall(line)
+    if not words:
+        raise ValueError("line must contain at least one word")
     if len(words) > 20:
         raise ValueError(f"line must be at most 20 words, got {len(words)}")
-    terminators = sum(line.count(mark) for mark in ".!?")
-    if terminators != 1 or line[-1] not in ".!?":
+    if len(words) != len(line.split()):
+        raise ValueError("every whitespace-separated token must be a word")
+    # Exactly one terminal punctuation mark, and it must end the line:
+    # no "...", no "!?", no period hiding mid-sentence.
+    terminators = [char for char in line if char in ".!?"]
+    if len(terminators) != 1 or line[-1] not in ".!?":
         raise ValueError("line must be exactly one sentence")
+    if not line[0].isupper():
+        raise ValueError("line must start with a capital letter")
 
 
 def main() -> int:
@@ -120,7 +172,7 @@ def main() -> int:
 
     print(LINE)
     print(f"characters: {len(LINE)}")
-    print(f"words: {len(LINE.split())}")
+    print(f"words: {len(_WORD.findall(LINE))}")
     print(f"written: {written}")
     return 0
 
